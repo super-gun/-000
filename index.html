@@ -191,15 +191,15 @@ function vsAI(){leave();mode='ai';G={ps:[player(myId,myName(),me.skin),player('a
 let raw=0,size=4,rooms=[],filter='all',q='',help=false,sub=false,watching=false,demo='';
 const live=r=>r.ps&&r.ps.length&&Date.now()-(r.at||0)<36e5;
 const open_=r=>!r.on&&!r.win&&r.ps.length<(r.max||4);
-async function watchRooms(){if(sub)return;sub=true;db=db||await cap('db');if(!db){demo='방 목록은 게시된 페이지에 로그인해야 보여요';return list()}
-db.collection('rooms').onSnapshot(s=>{rooms=s.docs.map(d=>d.data()).filter(live).sort((a,b)=>b.at-a.at);list()},()=>{sub=false;demo='방 목록을 불러오지 못했어요';list()})}
+async function watchRooms(){if(sub)return;sub=true;db=db||await cap('db');if(!db){sub=false;demo='온라인 저장소에 아직 연결되지 않았어요 (오류 A)';return list()}
+db.collection('rooms').onSnapshot(s=>{rooms=s.docs.map(d=>d.data()).filter(live).sort((a,b)=>b.at-a.at);list()},e=>{sub=false;demo='방 목록을 불러오지 못했어요 (오류 B: '+(e?.code||e?.message||'알 수 없음')+')';list()})}
 async function room(code,watch){const create=!code,name=myName();
-try{db=db||await cap('db');if(!db){msg='온라인 방은 게시된 페이지에 로그인해야 열려요';return draw()}
+try{db=db||await cap('db');if(!db){msg='온라인 저장소에 연결되지 않았어요 (오류 A). Claude에 로그인한 상태에서 새로고침해 주세요';return draw()}
 const c=code||String(1000+Math.random()*9000|0),r=db.doc('rooms/'+c),s=await r.get();let g;
 if(create){if(s.exists&&live(s.data()))return room(null);g={ps:[],words:[],on:0,code:c,host:myId,max:size,rules:{...DEF},title:($('#title')?.value.trim()||name+'의 방').slice(0,16)}}else{if(!s.exists){msg='없어진 방이에요';return draw()}g=JSON.parse(JSON.stringify(s.data()))}
 if(!watch){if(g.on||g.ps.length>=(g.max||4)){msg='이미 시작했거나 꽉 찬 방이에요';return draw()}g.ps=g.ps.filter(p=>p.id!==myId);g.ps.push(player(myId,name,me.skin));g.spec=(g.spec||[]).filter(p=>p.id!==myId);g.at=Date.now();await r.set(g)}else if(!g.on){g.spec=[...(g.spec||[]).filter(p=>p.id!==myId),{id:myId,name,skin:me.skin}];await r.set(g)}
 leave();mode='net';ref=r;G=g;watching=!!watch;unsub=r.onSnapshot(x=>{if(!x.exists)return;const d=x.data(),end=d.end===raw?G.end:Date.now()+(d.sec||6)*1000;raw=d.end;G=JSON.parse(JSON.stringify(d));G.end=end;G.words=G.words||[];reward();draw()});
-chatRef=db.doc('rooms/'+c+'-chat');if(create)await chatRef.set({m:[]});chatOff=chatRef.onSnapshot(x=>{chat=x.exists?x.data().m||[]:[];paintChat()});say({s:1,t:name+'님이 입장했습니다.'});draw()}catch(e){msg='연결하지 못했어요. 공유 권한을 확인하세요.';draw()}}
+chatRef=db.doc('rooms/'+c+'-chat');if(create)await chatRef.set({m:[]});chatOff=chatRef.onSnapshot(x=>{chat=x.exists?x.data().m||[]:[];paintChat()});say({s:1,t:name+'님이 입장했습니다.'});draw()}catch(e){msg='연결하지 못했어요 (오류 C: '+(e?.code||e?.message||'알 수 없음')+')';draw()}}
 function quick(){const r=rooms.find(r=>open_(r)&&(r.max||4)===size);room(r?r.code:null)}
 function exit(){if(online()&&ref&&G&&!G.on){const g=JSON.parse(JSON.stringify(G));g.spec=(g.spec||[]).filter(p=>p.id!==myId);g.ps=g.ps.filter(p=>p.id!==myId);if(g.host===myId)g.host=g.ps[0]?.id||'';ref.set(g).catch(()=>{})}leave()}
 function list(){const el=$('#list');if(!el)return;const wait=rooms.filter(r=>!r.on&&!r.win),free=rooms.filter(open_);

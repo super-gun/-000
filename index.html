@@ -81,6 +81,7 @@ main{width:1024px;max-width:none;margin:0 auto;padding:10px 14px}body{min-height
 <div class="top"><div class="row title-row"><h1 style="margin-right:auto">말꼬리</h1><b id="coin"></b></div>
 <div class="row" id="nav" hidden><button onclick="show('home')">게임</button><button onclick="show('skin')">스킨 상점</button><button onclick="show('skill')">스킬 30</button></div></div>
 <div id="view"></div></main>
+<script src="firebase-config.js"></script>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const fresh=()=>({coin:1000,own:[0],skin:0,own2:[0],skills:[],eq:[]});let me=fresh();
@@ -191,10 +192,10 @@ function vsAI(){leave();mode='ai';G={ps:[player(myId,myName(),me.skin),player('a
 let raw=0,size=4,rooms=[],filter='all',q='',help=false,sub=false,watching=false,demo='';
 const live=r=>r.ps&&r.ps.length&&Date.now()-(r.at||0)<36e5;
 const open_=r=>!r.on&&!r.win&&r.ps.length<(r.max||4);
-async function watchRooms(){if(sub)return;sub=true;db=db||await cap('db');if(!db){sub=false;demo='온라인 저장소에 아직 연결되지 않았어요 (오류 A)';return list()}
+async function watchRooms(){if(sub)return;sub=true;db=db||await cap('db');if(!db){sub=false;demo=offline();return list()}
 db.collection('rooms').onSnapshot(s=>{rooms=s.docs.map(d=>d.data()).filter(live).sort((a,b)=>b.at-a.at);list()},e=>{sub=false;demo='방 목록을 불러오지 못했어요 (오류 B: '+(e?.code||e?.message||'알 수 없음')+')';list()})}
 async function room(code,watch){const create=!code,name=myName();
-try{db=db||await cap('db');if(!db){msg='온라인 저장소에 연결되지 않았어요 (오류 A). Claude에 로그인한 상태에서 새로고침해 주세요';return draw()}
+try{db=db||await cap('db');if(!db){msg=offline();return draw()}
 const c=code||String(1000+Math.random()*9000|0),r=db.doc('rooms/'+c),s=await r.get();let g;
 if(create){if(s.exists&&live(s.data()))return room(null);g={ps:[],words:[],on:0,code:c,host:myId,max:size,rules:{...DEF},title:($('#title')?.value.trim()||name+'의 방').slice(0,16)}}else{if(!s.exists){msg='없어진 방이에요';return draw()}g=JSON.parse(JSON.stringify(s.data()))}
 if(!watch){if(g.on||g.ps.length>=(g.max||4)){msg='이미 시작했거나 꽉 찬 방이에요';return draw()}g.ps=g.ps.filter(p=>p.id!==myId);g.ps.push(player(myId,name,me.skin));g.spec=(g.spec||[]).filter(p=>p.id!==myId);g.at=Date.now();await r.set(g)}else if(!g.on){g.spec=[...(g.spec||[]).filter(p=>p.id!==myId),{id:myId,name,skin:me.skin}];await r.set(g)}
@@ -219,7 +220,13 @@ ${help?'<p class="box">앞 단어의 끝 글자로 시작하는 사전 속 단�
 <section class="panel"><div class="head"><h2>방 목록</h2><span id="stat"></span></div><div class="seg" id="tabs"></div><input placeholder="🔍 방 제목" value="${esc(q)}" oninput="q=this.value;list()"><div id="list"></div></section></div>`}
 /* 로그인·회원가입·게스트 */
 let auth=null,store=null,wq=Promise.resolve(),busy=false;
-const cap=n=>Promise.race([window.claude?window.claude.use(n):null,new Promise(r=>setTimeout(r,8000,null))]);
+/* 깃허브 등에서는 Firebase를 온라인 저장소로 사용 */
+let fbP=null,fbErr='';
+const script=src=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=src;e.onload=ok;e.onerror=()=>{e.remove();no(Error('Firebase를 불러오지 못함'))};document.head.append(e)});
+function firebaseDb(){return fbP||(fbP=(async()=>{for(const n of ['app','auth','firestore'])await script(`https://www.gstatic.com/firebasejs/13.5.1/firebase-${n}-compat.js`);
+if(!firebase.apps.length)firebase.initializeApp(window.FIREBASE_CONFIG);await firebase.auth().signInAnonymously();return firebase.firestore()})().catch(e=>{fbP=null;fbErr=e.code||e.message;return null}))}
+const cap=n=>window.claude?Promise.race([window.claude.use(n),new Promise(r=>setTimeout(r,8000,null))]):Promise.resolve(n==='db'&&window.FIREBASE_CONFIG?firebaseDb():null);
+const offline=()=>!window.FIREBASE_CONFIG?'온라인 방을 쓰려면 firebase-config.js 설정이 필요해요':'Firebase 연결 실패: '+fbErr;
 async function backend(){if(store)return store;const d=await cap('db'),u=await cap('user');
 if(d&&u){const id=await u.id();db=d;return store={get:async k=>{const s=await d.doc(`data/users/${id}/${k}`).get();return s.exists?JSON.parse(s.data().j):null},set:(k,v)=>d.doc(`data/users/${id}/${k}`).set({j:JSON.stringify(v)})}}
 return store={get:async k=>JSON.parse(localStorage.getItem(k)||'null'),set:async(k,v)=>localStorage.setItem(k,JSON.stringify(v))}}
